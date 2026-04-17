@@ -1,0 +1,21 @@
+# Backend (FastAPI / Python)
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Env files
+.env
+backend/.env
+frontend/.env
+
+# Frontend (React / Vite)
+node_modules/
+dist/
+build/
+.vite/   # 👈 ye add karo (important)
+
+# Logs & misc
+*.log
+.DS_Store
+Thumbs.db
