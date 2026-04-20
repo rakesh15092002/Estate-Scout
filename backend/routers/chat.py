@@ -26,6 +26,7 @@ class ChatResponse(BaseModel):
     reply: str
     session_id: str
     agent_steps: list[dict] = Field(default_factory=list)
+    properties: list[dict] = Field(default_factory=list)
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -33,12 +34,12 @@ async def chat(body: ChatRequest) -> ChatResponse:
     sid = body.session_id or str(uuid.uuid4())
     record_started(sid)
     try:
-        reply, steps = await asyncio.to_thread(run_chat, body.message)
+        reply, properties, steps = await asyncio.to_thread(run_chat, body.message, {})
     except Exception as e:
         record_failed(sid, str(e))
         raise
     record_completed(sid, steps)
-    return ChatResponse(reply=reply, session_id=sid, agent_steps=steps)
+    return ChatResponse(reply=reply, session_id=sid, agent_steps=steps, properties=properties)
 
 
 def _chunk_text(text: str) -> str:

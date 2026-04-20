@@ -1,6 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { sendMessage } from '../services/api'
-import { dummyUserProfile } from '../data/dummyData'
+import React, { useState, useRef, useEffect, useCallback } from 'react'
+import { getAgentStatus, sendMessage } from '../services/api'
+
+const SESSION_ID = 'default_user'
+
+const TERMINAL_STEP = new Set(['done', 'complete', 'skipped', 'error'])
+
+function stepsSettled(steps) {
+  if (!steps?.length) return false
+  return steps.every((s) => TERMINAL_STEP.has(s.status))
+}
 
 const QUICK_PROMPTS = [
   'Find a studio in Austin under $2k',
@@ -10,45 +18,86 @@ const QUICK_PROMPTS = [
 ]
 
 const BOT_AVATAR = (
-  <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-    style={{ background: 'linear-gradient(135deg, #C9A84C, #8A6E2F)', boxShadow: '0 0 12px rgba(201,168,76,0.3)' }}>
-    <span className="text-xs font-bold text-[#0A0E1A]" style={{ fontFamily: 'DM Mono' }}>ES</span>
+  <div
+    className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center"
+    style={{
+      background: 'linear-gradient(135deg, #C9A84C, #8A6E2F)',
+      boxShadow: '0 0 12px rgba(201,168,76,0.3)',
+    }}
+  >
+    <span className="text-xs font-bold text-[#0A0E1A]" style={{ fontFamily: 'DM Mono' }}>
+      ES
+    </span>
   </div>
 )
 
 const USER_AVATAR = (
-  <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-[#2A3452] border border-[#4A5568]">
+  <div className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-[#2A3452] border border-[#4A5568]">
     <svg className="w-4 h-4 text-[#9AA0B0]" fill="currentColor" viewBox="0 0 20 20">
       <path d="M10 10a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 1114 0H3z" />
     </svg>
   </div>
 )
 
-function TypingDots() {
+function LoadingBubble() {
   return (
-    <div className="flex gap-1 items-center px-1 py-1">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="w-1.5 h-1.5 rounded-full bg-[#C9A84C] opacity-60"
-          style={{ animation: `blink 1.2s ${i * 0.2}s ease-in-out infinite` }} />
-      ))}
+    <div className="flex gap-3">
+      {BOT_AVATAR}
+      <div className="flex items-center gap-3 rounded-2xl rounded-tl-sm border border-[rgba(201,168,76,0.12)] bg-[#1A2340] px-4 py-3">
+        <svg
+          className="h-5 w-5 shrink-0 text-[#C9A84C] animate-spin"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          aria-hidden
+        >
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path
+            className="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+          />
+        </svg>
+        <span className="text-xs text-[#9AA0B0]">EstateScout is thinking…</span>
+      </div>
     </div>
   )
 }
 
-function Message({ msg }) {
+function formatAgentSteps(steps) {
+  if (!Array.isArray(steps) || steps.length === 0) return null
+  return steps
+    .map((s) => {
+      if (typeof s === 'string') return s
+      const node = s.node ?? s.name ?? 'step'
+      const status = s.status ?? ''
+      const extra = s.detail || s.message
+      return [node, status, extra].filter(Boolean).join(' · ')
+    })
+    .join(' → ')
+}
+
+function MessageBubble({ msg }) {
   const isUser = msg.role === 'user'
+  const stepsLine = !isUser ? formatAgentSteps(msg.agent_steps) : null
+
   return (
-    <div className={`flex gap-3 ${isUser ? 'flex-row-reverse message-slide-right' : 'message-slide'}`}>
+    <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
       {isUser ? USER_AVATAR : BOT_AVATAR}
-      <div className={`max-w-[75%] ${isUser ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
-        <div className={`px-4 py-3 rounded-2xl text-sm leading-relaxed ${
-          isUser
-            ? 'bg-[#C9A84C] text-[#0A0E1A] font-medium rounded-tr-sm'
-            : 'bg-[#1A2340] border border-[rgba(201,168,76,0.12)] text-[#F0EDE6] rounded-tl-sm'
-        }`}>
+      <div className={`flex max-w-[75%] flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}>
+        <div
+          className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+            isUser
+              ? 'rounded-tr-sm bg-[#C9A84C] font-medium text-[#0A0E1A]'
+              : 'rounded-tl-sm border border-[rgba(201,168,76,0.12)] bg-[#1A2340] text-[#F0EDE6]'
+          }`}
+        >
           {msg.content}
         </div>
-        <span className="text-[10px] text-[#4A5568] px-1">
+        {stepsLine && (
+          <p className="max-w-full px-1 text-[10px] leading-snug text-[#6B7280]">{stepsLine}</p>
+        )}
+        <span className="px-1 text-[10px] text-[#4A5568]">
           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
       </div>
@@ -56,124 +105,170 @@ function Message({ msg }) {
   )
 }
 
-export default function ChatWindow({ onAgentUpdate, sessionId, setSessionId }) {
+function errorDetail(err) {
+  const d = err?.response?.data?.detail
+  if (typeof d === 'string') return d
+  if (d && typeof d === 'object' && d.message) return String(d.message)
+  if (err?.message) return err.message
+  return 'Something went wrong. Check that the API is running on port 8000.'
+}
+
+/**
+ * @param {{ onAgentUpdate?: (steps: unknown[]) => void }} props
+ */
+export default function ChatWindow({ onAgentUpdate }) {
+  const pollIntervalRef = useRef(null)
+
+  const stopAgentPolling = useCallback(() => {
+    if (pollIntervalRef.current != null) {
+      clearInterval(pollIntervalRef.current)
+      pollIntervalRef.current = null
+    }
+  }, [])
+
+  useEffect(() => () => stopAgentPolling(), [stopAgentPolling])
+
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'assistant',
-      content: "Welcome to Estate-Scout. I'm your autonomous property agent. Tell me what you're looking for — bedrooms, budget, location, pet preferences — and I'll handle the rest.",
+      content:
+        "Welcome to EstateScout. I'm your property agent — share budget, bedrooms, location, and pet needs, and I'll search listings for you.",
       timestamp: Date.now(),
+      agent_steps: [],
     },
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const bottomRef = useRef(null)
-  const inputRef = useRef(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [messages, loading])
 
   async function handleSend(text) {
-    const content = (text || input).trim()
+    const content = (text ?? input).trim()
     if (!content || loading) return
 
-    const userMsg = { id: `u_${Date.now()}`, role: 'user', content, timestamp: Date.now() }
+    const userMsg = {
+      id: `u_${Date.now()}`,
+      role: 'user',
+      content,
+      timestamp: Date.now(),
+    }
     setMessages((prev) => [...prev, userMsg])
     setInput('')
     setLoading(true)
 
-    const thinkingId = `thinking_${Date.now()}`
-    setMessages((prev) => [...prev, { id: thinkingId, role: 'assistant', content: '__typing__', timestamp: Date.now() }])
+    stopAgentPolling()
+    pollIntervalRef.current = window.setInterval(() => {
+      void (async () => {
+        try {
+          const s = await getAgentStatus(SESSION_ID)
+          if (s.error) {
+            stopAgentPolling()
+            if (s.steps?.length) onAgentUpdate?.(s.steps)
+            return
+          }
+          const failedStep = (s.steps || []).some((st) => st.status === 'error')
+          if (failedStep) {
+            stopAgentPolling()
+            onAgentUpdate?.(s.steps || [])
+            return
+          }
+          const done =
+            !s.running && s.steps?.length && stepsSettled(s.steps) && !s.error
+          if (done) {
+            stopAgentPolling()
+            onAgentUpdate?.(s.steps || [])
+          }
+        } catch {
+          /* offline — keep interval until chat returns or completed */
+        }
+      })()
+    }, 450)
 
     try {
-      const data = await sendMessage(content, sessionId)
-      if (data.session_id) setSessionId?.(data.session_id)
-      if (data.agent_steps) onAgentUpdate?.(data.agent_steps)
+      const data = await sendMessage(content)
+      stopAgentPolling()
+      if (data.agent_steps?.length) onAgentUpdate?.(data.agent_steps)
+      if (Array.isArray(data.properties) && data.properties.length > 0) {
+        window.dispatchEvent(new Event('properties-updated'))
+      }
 
-      setMessages((prev) =>
-        prev
-          .filter((m) => m.id !== thinkingId)
-          .concat({ id: `a_${Date.now()}`, role: 'assistant', content: data.reply || data.message, timestamp: Date.now() })
-      )
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a_${Date.now()}`,
+          role: 'assistant',
+          content: data.reply ?? data.message ?? '',
+          timestamp: Date.now(),
+          agent_steps: data.agent_steps ?? [],
+        },
+      ])
     } catch (err) {
-      setMessages((prev) =>
-        prev
-          .filter((m) => m.id !== thinkingId)
-          .concat({
-            id: `err_${Date.now()}`,
-            role: 'assistant',
-            content: '⚠️ Agent offline. Running in demo mode — check backend connection.',
-            timestamp: Date.now(),
-          })
-      )
+      stopAgentPolling()
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err_${Date.now()}`,
+          role: 'assistant',
+          content: `⚠️ ${errorDetail(err)}`,
+          timestamp: Date.now(),
+          agent_steps: [],
+        },
+      ])
     } finally {
+      stopAgentPolling()
       setLoading(false)
     }
   }
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-[rgba(201,168,76,0.1)]">
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center justify-between border-b border-[rgba(201,168,76,0.1)] px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="relative">
             {BOT_AVATAR}
-            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#22C97B] border-2 border-[#111827]" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#111827] bg-[#22C97B]" />
           </div>
           <div>
-            <p className="text-sm font-medium text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond', fontSize: '16px' }}>
-              Estate-Scout Agent
+            <p
+              className="text-sm font-medium text-[#F0EDE6]"
+              style={{ fontFamily: 'Cormorant Garamond', fontSize: '16px' }}
+            >
+              EstateScout Agent
             </p>
-            <p className="text-[10px] text-[#22C97B] font-mono tracking-wider">● ONLINE</p>
+            <p className="font-mono text-[10px] tracking-wider text-[#22C97B]">● ONLINE</p>
           </div>
         </div>
-        {dummyUserProfile.pets.length > 0 && (
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#2A3452] border border-[rgba(201,168,76,0.15)]">
-            <span className="text-xs">🐱</span>
-            <span className="text-[10px] text-[#9AA0B0]">Pet profile active</span>
-          </div>
-        )}
       </div>
 
-      {/* Messages Section - Added 'no-scrollbar' here */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0 no-scrollbar">
+      <div className="no-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {messages.map((msg) => (
-          <div key={msg.id}>
-            {msg.content === '__typing__'
-              ? (
-                <div className="flex gap-3 message-slide">
-                  {BOT_AVATAR}
-                  <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-[#1A2340] border border-[rgba(201,168,76,0.12)]">
-                    <TypingDots />
-                  </div>
-                </div>
-              )
-              : <Message msg={msg} />}
-          </div>
+          <MessageBubble key={msg.id} msg={msg} />
         ))}
-        <div ref={bottomRef} />
+        {loading && <LoadingBubble />}
+        <div ref={bottomRef} className="h-px shrink-0" aria-hidden />
       </div>
 
-      {/* Quick prompts */}
-      <div className="px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar">
+      <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3">
         {QUICK_PROMPTS.map((p) => (
           <button
             key={p}
+            type="button"
             onClick={() => handleSend(p)}
             disabled={loading}
-            className="flex-shrink-0 text-[11px] px-3 py-1.5 rounded-full border border-[rgba(201,168,76,0.2)] text-[#9AA0B0] hover:border-[#C9A84C] hover:text-[#C9A84C] transition-all duration-200 bg-[#111827] whitespace-nowrap"
+            className="shrink-0 whitespace-nowrap rounded-full border border-[rgba(201,168,76,0.2)] bg-[#111827] px-3 py-1.5 text-[11px] text-[#9AA0B0] transition-all duration-200 hover:border-[#C9A84C] hover:text-[#C9A84C] disabled:opacity-40"
           >
             {p}
           </button>
         ))}
       </div>
 
-      {/* Input */}
       <div className="px-4 pb-4">
-        <div className="flex items-end gap-2 p-3 rounded-xl bg-[#111827] border border-[rgba(201,168,76,0.15)] focus-within:border-[rgba(201,168,76,0.4)] transition-colors">
+        <div className="flex items-end gap-2 rounded-xl border border-[rgba(201,168,76,0.15)] bg-[#111827] p-3 transition-colors focus-within:border-[rgba(201,168,76,0.4)]">
           <textarea
-            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -182,27 +277,25 @@ export default function ChatWindow({ onAgentUpdate, sessionId, setSessionId }) {
                 handleSend()
               }
             }}
-            placeholder="Describe your ideal property..."
+            placeholder="Describe your ideal property…"
             rows={1}
-            className="flex-1 bg-transparent text-sm text-[#F0EDE6] placeholder-[#4A5568] resize-none leading-relaxed max-h-32 overflow-y-auto"
-            style={{ outline: 'none', border: 'none' }}
+            disabled={loading}
+            className="max-h-32 min-h-[40px] flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-relaxed text-[#F0EDE6] placeholder-[#4A5568] outline-none disabled:opacity-50"
           />
           <button
+            type="button"
             onClick={() => handleSend()}
             disabled={!input.trim() || loading}
-            className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 disabled:opacity-30"
+            className="flex h-9 shrink-0 items-center justify-center rounded-lg px-3 text-xs font-semibold text-[#0A0E1A] transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
             style={{
-              background: input.trim() && !loading ? 'linear-gradient(135deg, #C9A84C, #8A6E2F)' : '#2A3452',
+              background:
+                input.trim() && !loading ? 'linear-gradient(135deg, #C9A84C, #8A6E2F)' : '#2A3452',
             }}
           >
-            <svg className="w-3.5 h-3.5 text-[#0A0E1A]" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
-            </svg>
+            Send
           </button>
         </div>
-        <p className="text-[10px] text-[#2A3452] text-center mt-2">
-          Enter to send · Shift+Enter for new line
-        </p>
+        <p className="mt-2 text-center text-[10px] text-[#4A5568]">Enter to send · Shift+Enter for new line</p>
       </div>
     </div>
   )

@@ -1,20 +1,33 @@
-"""
-Document shapes (reference). Persist as dicts in MongoDB collections:
-- listings: property cards + paths to screenshot / lease draft
-- user_profile: preferences (e.g. pet friendly)
-"""
+"""Pydantic models for EstateScout Mongo document payloads."""
 
-# Example listing document keys used by the frontend / CRM node:
-LISTING_KEYS = (
-    "title",
-    "address",
-    "price",
-    "description",
-    "bedrooms",
-    "bathrooms",
-    "sqft",
-    "amenities",
-    "screenshot",
-    "folder",
-    "addedAt",
-)
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class ListingModel(BaseModel):
+    title: str
+    address: str
+    price: str
+    description: str = ""
+    bedrooms: int = 0
+    bathrooms: int = 0
+    sqft: int = 0
+    amenities: list[str] = Field(default_factory=list)
+    screenshot: str = ""
+    folder: str = ""
+    petFriendly: bool = False
+    status: str = "available"
+    source: str = "agent"
+    addedAt: datetime = Field(default_factory=datetime.utcnow)
+
+
+class UserProfileModel(BaseModel):
+    session_id: str
+    has_pet: bool = False
+    max_budget: float | None = None
+    preferred_area: str = ""
+    preferences: dict = Field(default_factory=dict)
+    updatedAt: datetime = Field(default_factory=datetime.utcnow)

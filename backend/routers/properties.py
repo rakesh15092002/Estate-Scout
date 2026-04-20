@@ -7,7 +7,7 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 
-from db.listings import doc_to_property, get_listings_collection
+from db.listings import clear_all_listings, doc_to_property, get_listings_collection
 
 router = APIRouter(tags=["properties"])
 
@@ -64,6 +64,19 @@ async def list_properties(
             detail={"error": "database_unavailable", "message": str(e)[:400]},
         ) from e
     return {"properties": properties}
+
+
+@router.delete("/properties/clear")
+async def clear_properties() -> dict[str, Any]:
+    """Remove every document from the listings collection."""
+    try:
+        deleted = clear_all_listings()
+    except PyMongoError as e:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "database_unavailable", "message": str(e)[:400]},
+        ) from e
+    return {"deleted": deleted}
 
 
 @router.get("/properties/{property_id}")

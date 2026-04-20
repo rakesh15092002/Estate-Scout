@@ -1,99 +1,144 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import PropertyCard from './PropertyCard'
 import { getProperties } from '../services/api'
-import { dummyProperties } from '../data/dummyData'
 
-const FILTERS = [
-  { label: 'All', value: 'all' },
-  { label: 'Studio', value: 'studio' },
-  { label: '1 Bedroom', value: '1bd' },
-  { label: '2+ Bedroom', value: '2bd' },
-  { label: 'Pet Friendly', value: 'pet' },
-]
+/** @param {unknown} price */
+function formatListingPrice(price) {
+  if (price === null || price === undefined) {
+    return { primary: 'Price on request', showMonthlySuffix: false }
+  }
+  if (typeof price === 'string') {
+    const t = price.trim()
+    if (t === '') return { primary: 'Price on request', showMonthlySuffix: false }
+    if (t.startsWith('$')) return { primary: t, showMonthlySuffix: true }
+    const n = Number(t.replace(/,/g, ''))
+    if (Number.isFinite(n) && !Number.isNaN(n)) {
+      return { primary: `$${n.toLocaleString()}`, showMonthlySuffix: true }
+    }
+    return { primary: 'Price on request', showMonthlySuffix: false }
+  }
+  if (typeof price === 'number') {
+    if (!Number.isFinite(price) || Number.isNaN(price)) {
+      return { primary: 'Price on request', showMonthlySuffix: false }
+    }
+    return { primary: `$${price.toLocaleString()}`, showMonthlySuffix: true }
+  }
+  return { primary: 'Price on request', showMonthlySuffix: false }
+}
 
-const SORT_OPTIONS = [
-  { label: 'Newest', value: 'newest' },
-  { label: 'Price ↑', value: 'price_asc' },
-  { label: 'Price ↓', value: 'price_desc' },
-]
+/**
+ * Trim/normalize scraped text and limit visual length.
+ * @param {unknown} value
+ * @param {number} maxLen
+ */
+function truncateText(value, maxLen) {
+  if (typeof value !== 'string') return ''
+  const clean = value.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  if (clean.length <= maxLen) return clean
+  return `${clean.slice(0, maxLen)}...`
+}
 
-// Property detail modal
 function PropertyModal({ property, onClose }) {
   if (!property) return null
+  const sqft = property.sqft ?? '—'
+  const amenities = Array.isArray(property.amenities) ? property.amenities : []
+  const priceDisplay = formatListingPrice(property.price)
+  const modalDescription = truncateText(property.description, 300)
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(10,14,26,0.85)', backdropFilter: 'blur(8px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,14,26,0.85)] p-4 backdrop-blur-sm"
       onClick={onClose}
+      role="presentation"
     >
       <div
-        className="w-full max-w-lg rounded-2xl overflow-hidden"
-        style={{
-          background: 'linear-gradient(145deg, #1A2340, #111827)',
-          border: '1px solid rgba(201,168,76,0.25)',
-          boxShadow: '0 24px 80px rgba(0,0,0,0.6), 0 0 40px rgba(201,168,76,0.08)',
-        }}
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[rgba(201,168,76,0.25)] bg-gradient-to-br from-[#1A2340] to-[#111827] shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="property-modal-title"
       >
-        {/* Header image */}
         <div className="relative h-48 bg-[#0A0E1A]">
-          <div className="absolute inset-0 bg-gradient-to-br from-[#1A2340] to-[#0A0E1A] flex items-center justify-center">
-            <svg className="w-16 h-16 text-[#2A3452]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#1A2340] to-[#0A0E1A]">
+            <svg className="h-16 w-16 text-[#2A3452]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={0.8} d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
             </svg>
           </div>
           <div className="absolute inset-0 bg-gradient-to-t from-[#111827] to-transparent" />
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[rgba(0,0,0,0.5)] flex items-center justify-center hover:bg-[rgba(201,168,76,0.2)] transition-colors"
+            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-[rgba(0,0,0,0.5)] transition-colors hover:bg-[rgba(201,168,76,0.2)]"
+            aria-label="Close"
           >
-            <svg className="w-4 h-4 text-[#9AA0B0]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-4 w-4 text-[#9AA0B0]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
           <div className="absolute bottom-4 left-4">
-            <p className="text-2xl font-bold" style={{ fontFamily: 'Cormorant Garamond', color: '#C9A84C' }}>
-              ${property.price.toLocaleString()}<span className="text-sm text-[#9AA0B0] font-normal">/mo</span>
+            <p className="text-2xl font-bold text-[#C9A84C]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
+              {priceDisplay.primary}
+              {priceDisplay.showMonthlySuffix ? (
+                <span className="ml-1 text-sm font-normal text-[#9AA0B0]">/mo</span>
+              ) : null}
             </p>
           </div>
         </div>
 
-        {/* Content */}
-        <div className="p-5 space-y-4">
+        <div className="space-y-4 p-5">
           <div>
-            <h2 className="text-xl text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond' }}>{property.title}</h2>
-            <p className="text-xs text-[#9AA0B0] mt-1">{property.address}</p>
+            <h2 id="property-modal-title" className="text-xl text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
+              {property.title}
+            </h2>
+            <p className="mt-1 text-xs text-[#9AA0B0]">{property.address}</p>
           </div>
-          <p className="text-sm text-[#9AA0B0] leading-relaxed">{property.description}</p>
+          <p className="text-sm leading-relaxed text-[#9AA0B0]">{modalDescription}</p>
 
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: 'Bedrooms', value: property.bedrooms === 0 ? 'Studio' : property.bedrooms },
               { label: 'Bathrooms', value: property.bathrooms },
-              { label: 'Area', value: `${property.sqft} sqft` },
+              { label: 'Area', value: typeof sqft === 'number' ? `${sqft} sqft` : sqft },
             ].map((stat) => (
-              <div key={stat.label} className="p-3 rounded-lg bg-[#0A0E1A] border border-[rgba(201,168,76,0.08)] text-center">
-                <p className="text-xs text-[#C9A84C] font-bold">{stat.value}</p>
-                <p className="text-[10px] text-[#4A5568] mt-0.5">{stat.label}</p>
+              <div
+                key={stat.label}
+                className="rounded-lg border border-[rgba(201,168,76,0.08)] bg-[#0A0E1A] p-3 text-center"
+              >
+                <p className="text-xs font-bold text-[#C9A84C]">{stat.value}</p>
+                <p className="mt-0.5 text-[10px] text-[#4A5568]">{stat.label}</p>
               </div>
             ))}
           </div>
 
-          <div>
-            <p className="text-[10px] text-[#4A5568] font-mono mb-2 tracking-widest uppercase">Amenities</p>
-            <div className="flex flex-wrap gap-1.5">
-              {property.amenities.map((a) => (
-                <span key={a} className="text-[11px] px-2.5 py-1 rounded-full bg-[#1A2340] border border-[rgba(201,168,76,0.15)] text-[#9AA0B0]">{a}</span>
-              ))}
+          {amenities.length > 0 && (
+            <div>
+              <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#4A5568]">Amenities</p>
+              <div className="flex flex-wrap gap-1.5">
+                {amenities.map((a) => (
+                  <span
+                    key={a}
+                    className="rounded-full border border-[rgba(201,168,76,0.15)] bg-[#1A2340] px-2.5 py-1 text-[11px] text-[#9AA0B0]"
+                  >
+                    {a}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex gap-2">
-            <button className="flex-1 py-2.5 rounded-lg text-sm font-medium text-[#0A0E1A] transition-all hover:opacity-90"
-              style={{ background: 'linear-gradient(135deg, #C9A84C, #8A6E2F)' }}>
+            <button
+              type="button"
+              className="flex-1 rounded-lg py-2.5 text-sm font-medium text-[#0A0E1A] transition-all hover:opacity-90"
+              style={{ background: 'linear-gradient(135deg, #C9A84C, #8A6E2F)' }}
+            >
               Schedule Tour
             </button>
-            <button className="flex-1 py-2.5 rounded-lg text-sm border border-[rgba(201,168,76,0.3)] text-[#C9A84C] hover:bg-[rgba(201,168,76,0.08)] transition-all">
+            <button
+              type="button"
+              className="flex-1 rounded-lg border border-[rgba(201,168,76,0.3)] py-2.5 text-sm text-[#C9A84C] transition-colors hover:bg-[rgba(201,168,76,0.08)]"
+            >
               View Lease Draft
             </button>
           </div>
@@ -103,142 +148,149 @@ function PropertyModal({ property, onClose }) {
   )
 }
 
-export default function PropertyGrid({ refreshTrigger }) {
+function buildQuery(filters) {
+  const q = {}
+  if (filters == null) return q
+  const { maxPrice, city, petFriendly } = filters
+  if (maxPrice !== undefined && maxPrice !== null && maxPrice !== '') q.maxPrice = maxPrice
+  if (city !== undefined && city !== null && String(city).trim() !== '') q.city = String(city).trim()
+  if (petFriendly === true || petFriendly === false) q.petFriendly = petFriendly
+  return q
+}
+
+/**
+ * @param {{ refreshTrigger?: number, filters?: { maxPrice?: number, city?: string, petFriendly?: boolean } | undefined }} props
+ */
+export default function PropertyGrid({ refreshTrigger = 0, filters = undefined }) {
   const [properties, setProperties] = useState([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState('all')
-  const [sort, setSort] = useState('newest')
+  const [fetchError, setFetchError] = useState(false)
   const [selected, setSelected] = useState(null)
-  const [error, setError] = useState(null)
 
-  async function fetchProperties() {
+  const maxPrice = filters?.maxPrice
+  const city = filters?.city
+  const petFriendly = filters?.petFriendly
+
+  const query = useMemo(() => buildQuery({ maxPrice, city, petFriendly }), [maxPrice, city, petFriendly])
+
+  const fetchProperties = useCallback(async () => {
     setLoading(true)
-    setError(null)
+    setFetchError(false)
     try {
-      const data = await getProperties()
-      setProperties(data?.properties || data || [])
+      const data = await getProperties(query)
+      const list = data?.properties ?? (Array.isArray(data) ? data : [])
+      setProperties(Array.isArray(list) ? list : [])
     } catch {
-      // Fall back to dummy data
-      setProperties(dummyProperties)
+      setProperties([])
+      setFetchError(true)
     } finally {
       setLoading(false)
     }
-  }
+  }, [query])
 
   useEffect(() => {
     fetchProperties()
-  }, [refreshTrigger])
+  }, [refreshTrigger, fetchProperties])
 
-  // Filter
-  const filtered = properties.filter((p) => {
-    if (filter === 'all') return true
-    if (filter === 'studio') return p.bedrooms === 0
-    if (filter === '1bd') return p.bedrooms === 1
-    if (filter === '2bd') return p.bedrooms >= 2
-    if (filter === 'pet') return p.petFriendly
-    return true
-  })
-
-  // Sort
-  const sorted = [...filtered].sort((a, b) => {
-    if (sort === 'price_asc') return a.price - b.price
-    if (sort === 'price_desc') return b.price - a.price
-    return new Date(b.addedAt) - new Date(a.addedAt)
-  })
+  useEffect(() => {
+    const onPropertiesUpdated = () => {
+      void fetchProperties()
+    }
+    window.addEventListener('properties-updated', onPropertiesUpdated)
+    return () => {
+      window.removeEventListener('properties-updated', onPropertiesUpdated)
+    }
+  }, [fetchProperties])
 
   return (
     <>
       {selected && <PropertyModal property={selected} onClose={() => setSelected(null)} />}
 
-      <div className="flex flex-col h-full">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-[rgba(201,168,76,0.1)] flex items-center justify-between gap-4">
+      <div className="flex h-full min-h-0 flex-col border-[rgba(201,168,76,0.08)]">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[rgba(201,168,76,0.1)] px-4 py-4 sm:px-5">
           <div className="flex items-center gap-3">
-            <h2 className="text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond', fontSize: '18px' }}>
-              Properties
+            <h2 className="text-lg text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
+              Listings
             </h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(201,168,76,0.1)] text-[#C9A84C] font-mono">
-              {sorted.length}
-            </span>
+            {!loading && (
+              <span className="rounded-full bg-[rgba(201,168,76,0.1)] px-2 py-0.5 font-mono text-[11px] text-[#C9A84C]">
+                {properties.length}
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            {/* Sort */}
-            <div className="relative">
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                className="text-[11px] bg-[#1A2340] border border-[rgba(201,168,76,0.15)] text-[#9AA0B0] rounded-lg px-3 py-1.5 pr-6 cursor-pointer hover:border-[rgba(201,168,76,0.3)] transition-colors"
-              >
-                {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-            {/* Refresh */}
-            <button
-              onClick={fetchProperties}
-              disabled={loading}
-              className="w-7 h-7 rounded-lg bg-[#1A2340] border border-[rgba(201,168,76,0.15)] flex items-center justify-center hover:border-[rgba(201,168,76,0.3)] transition-colors disabled:opacity-40"
+          <button
+            type="button"
+            onClick={fetchProperties}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border border-[rgba(201,168,76,0.2)] bg-[#1A2340] px-3 py-2 text-xs font-medium text-[#9AA0B0] transition-colors hover:border-[rgba(201,168,76,0.35)] hover:text-[#C9A84C] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg
+              className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden
             >
-              <svg className={`w-3.5 h-3.5 text-[#9AA0B0] ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-          </div>
-        </div>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+            Refresh
+          </button>
+        </header>
 
-        {/* Filter tabs */}
-        <div className="px-5 py-3 flex gap-2 overflow-x-auto no-scrollbar border-b border-[rgba(201,168,76,0.08)]">
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              onClick={() => setFilter(f.value)}
-              className={`flex-shrink-0 text-[11px] px-3 py-1.5 rounded-full transition-all duration-200 font-medium ${
-                filter === f.value
-                  ? 'text-[#0A0E1A]'
-                  : 'bg-transparent border border-[rgba(201,168,76,0.15)] text-[#9AA0B0] hover:border-[rgba(201,168,76,0.3)] hover:text-[#C9A84C]'
-              }`}
-              style={filter === f.value ? { background: 'linear-gradient(135deg, #C9A84C, #8A6E2F)' } : {}}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Grid */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 no-scrollbar">
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
           {loading ? (
-            <div className="grid grid-cols-1 gap-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-64 rounded-xl shimmer bg-[#1A2340]" />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-xl border border-[rgba(201,168,76,0.08)] bg-[#1A2340]"
+                />
               ))}
             </div>
-          ) : sorted.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-3">
-              <div className="w-12 h-12 rounded-full bg-[#1A2340] flex items-center justify-center">
-                <svg className="w-6 h-6 text-[#4A5568]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          ) : properties.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-20 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1A2340]">
+                <svg className="h-7 w-7 text-[#4A5568]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.5}
+                    d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+                  />
                 </svg>
               </div>
-              <p className="text-sm text-[#4A5568]">No properties found</p>
-              <p className="text-xs text-[#2A3452]">Ask the agent to find listings</p>
+              <p className="text-sm font-medium text-[#9AA0B0]">No properties found</p>
+              {fetchError ? (
+                <p className="max-w-xs text-xs text-[#4A5568]">Could not reach the API. Confirm the backend is running.</p>
+              ) : (
+                <p className="max-w-xs text-xs text-[#4A5568]">Try adjusting filters or ask the agent to search listings.</p>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 stagger">
-              {sorted.map((p) => (
-                <PropertyCard key={p.id || p._id} property={p} onSelect={setSelected} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {properties.map((p) => (
+                <PropertyCard
+                  key={p.id || p._id}
+                  title={p.title}
+                  address={p.address}
+                  price={p.price}
+                  description={p.description ?? ''}
+                  folderPath={p.folder_path}
+                  screenshotPath={p.screenshot_path}
+                  screenshot={p.screenshot || p.leaseFolder || p.folder}
+                  petFriendly={p.petFriendly}
+                  bedrooms={p.bedrooms}
+                  bathrooms={p.bathrooms}
+                  onSelect={() => setSelected(p)}
+                />
               ))}
             </div>
           )}
-        </div>
-
-        {/* Footer stats */}
-        <div className="px-5 py-3 border-t border-[rgba(201,168,76,0.08)] flex items-center justify-between">
-          <p className="text-[10px] text-[#4A5568] font-mono">
-            MongoDB · listings collection
-          </p>
-          <div className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#22C97B]" />
-            <p className="text-[10px] text-[#4A5568]">Live sync</p>
-          </div>
         </div>
       </div>
     </>

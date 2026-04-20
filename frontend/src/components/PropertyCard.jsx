@@ -1,171 +1,201 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
-const STATUS_CONFIG = {
-  available: { label: 'Available', color: '#22C97B', bg: 'rgba(34,201,123,0.1)' },
-  pending: { label: 'Pending', color: '#C9A84C', bg: 'rgba(201,168,76,0.1)' },
-  taken: { label: 'Taken', color: '#E85454', bg: 'rgba(232,84,84,0.1)' },
+const FILES_BASE = 'http://localhost:8000/files/listings'
+
+/**
+ * From ``folder_path``: split on `/` and `\`, find `listings`, use the folder name
+ * immediately after it (no encoding). `{FILES_BASE}/{folder_name}/screenshot.png`.
+ * @param {string} folderPathAbsolute
+ */
+function screenshotUrlFromFolderPath(folderPathAbsolute) {
+  if (!folderPathAbsolute || typeof folderPathAbsolute !== 'string') return ''
+  const parts = folderPathAbsolute.trim().split(/[/\\]+/).filter(Boolean)
+  const listingsIdx = parts.findIndex((p) => p.toLowerCase() === 'listings')
+  if (listingsIdx === -1 || listingsIdx >= parts.length - 1) return ''
+  const folderName = parts[listingsIdx + 1]
+  if (!folderName || /\.png$/i.test(folderName)) return ''
+  return `${FILES_BASE}/${folderName}/screenshot.png`
 }
 
-const SOURCE_ICONS = {
-  zillow: '🏠',
-  'apartments.com': '🏢',
-  trulia: '🔑',
-  default: '📍',
+/**
+ * From ``screenshot_path``: same split/listings logic; folder name is first segment
+ * after `listings`, skipping a trailing ``screenshot.png`` segment if present.
+ * @param {string} screenshotPathAbsolute
+ */
+function screenshotUrlFromScreenshotPath(screenshotPathAbsolute) {
+  if (!screenshotPathAbsolute || typeof screenshotPathAbsolute !== 'string') return ''
+  const parts = screenshotPathAbsolute.trim().split(/[/\\]+/).filter(Boolean)
+  const listingsIdx = parts.findIndex((p) => p.toLowerCase() === 'listings')
+  if (listingsIdx === -1 || listingsIdx >= parts.length - 1) return ''
+  let after = parts.slice(listingsIdx + 1)
+  if (after.length >= 2 && /\.png$/i.test(after[after.length - 1])) {
+    after = after.slice(0, -1)
+  }
+  const folderName = after[0]
+  if (!folderName || /\.png$/i.test(folderName)) return ''
+  return `${FILES_BASE}/${folderName}/screenshot.png`
 }
 
-function AmenityBadge({ label }) {
+/**
+ * Last path segment for legacy `screenshot` / lease folder slug fields.
+ * @param {string} [raw]
+ */
+function folderSlug(raw) {
+  if (!raw || typeof raw !== 'string') return ''
+  const s = raw.replace(/\\/g, '/').replace(/^\.\/+/, '')
+  const parts = s.split('/').filter(Boolean)
+  return parts[parts.length - 1] || ''
+}
+
+/** @param {unknown} price */
+function formatListingPrice(price) {
+  if (price === null || price === undefined) {
+    return { primary: 'Price on request', showMonthlySuffix: false }
+  }
+  if (typeof price === 'string') {
+    const t = price.trim()
+    if (t === '') return { primary: 'Price on request', showMonthlySuffix: false }
+    if (t.startsWith('$')) return { primary: t, showMonthlySuffix: true }
+    const n = Number(t.replace(/,/g, ''))
+    if (Number.isFinite(n) && !Number.isNaN(n)) {
+      return { primary: `$${n.toLocaleString()}`, showMonthlySuffix: true }
+    }
+    return { primary: 'Price on request', showMonthlySuffix: false }
+  }
+  if (typeof price === 'number') {
+    if (!Number.isFinite(price) || Number.isNaN(price)) {
+      return { primary: 'Price on request', showMonthlySuffix: false }
+    }
+    return { primary: `$${price.toLocaleString()}`, showMonthlySuffix: true }
+  }
+  return { primary: 'Price on request', showMonthlySuffix: false }
+}
+
+/**
+ * Trim/normalize scraped text and limit visual length.
+ * @param {unknown} value
+ * @param {number} maxLen
+ */
+function truncateText(value, maxLen) {
+  if (typeof value !== 'string') return ''
+  const clean = value.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  if (clean.length <= maxLen) return clean
+  return `${clean.slice(0, maxLen)}...`
+}
+
+/**
+ * @param {object} props
+ * @param {string} props.title
+ * @param {string} props.address
+ * @param {number|string|null|undefined} props.price
+ * @param {string} props.description
+ * @param {string} [props.folderPath] — MongoDB ``folder_path`` (absolute dir under …/listings/…)
+ * @param {string} [props.screenshotPath] — MongoDB ``screenshot_path`` (absolute path to screenshot.png)
+ * @param {string} [props.screenshot] — fallback: full image URL, `/public` path, or listing folder slug
+ * @param {boolean} [props.petFriendly]
+ * @param {number} props.bedrooms
+ * @param {number} props.bathrooms
+ * @param {() => void} [props.onSelect]
+ */
+export default function PropertyCard({
+  title,
+  address,
+  price,
+  description,
+  folderPath,
+  screenshotPath,
+  screenshot,
+  petFriendly,
+  bedrooms,
+  bathrooms,
+  onSelect,
+}) {
+  const [imgFailed, setImgFailed] = useState(false)
+
+  const imageSrc = useMemo(() => {
+    const fromFolder = screenshotUrlFromFolderPath(folderPath || '')
+    if (fromFolder) return fromFolder
+    const fromScreenshotFile = screenshotUrlFromScreenshotPath(screenshotPath || '')
+    if (fromScreenshotFile) return fromScreenshotFile
+    const s = screenshot
+    if (!s || typeof s !== 'string') return ''
+    const t = s.trim()
+    if (!t) return ''
+    if (t.startsWith('http://') || t.startsWith('https://')) return t
+    if (t.startsWith('/')) return t
+    const slug = folderSlug(t)
+    if (!slug) return ''
+    return `${FILES_BASE}/${slug}/screenshot.png`
+  }, [folderPath, screenshotPath, screenshot])
+
+  useEffect(() => {
+    setImgFailed(false)
+  }, [imageSrc])
+
+  const showImage = Boolean(imageSrc) && !imgFailed
+
+  const priceDisplay = useMemo(() => formatListingPrice(price), [price])
+  const shortDescription = useMemo(() => truncateText(description, 150), [description])
+
+  const bedLabel = bedrooms === 0 ? 'Studio' : `${bedrooms} bed`
+
   return (
-    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1A2340] border border-[rgba(201,168,76,0.15)] text-[#9AA0B0]">
-      {label}
-    </span>
-  )
-}
-
-export default function PropertyCard({ property, onSelect }) {
-  const [imgError, setImgError] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-
-  const status = STATUS_CONFIG[property.status] || STATUS_CONFIG.available
-  const sourceIcon = SOURCE_ICONS[property.source] || SOURCE_ICONS.default
-
-  return (
-    <div
-      className="group relative rounded-xl overflow-hidden transition-all duration-300 cursor-pointer hover:-translate-y-0.5"
-      style={{
-        background: 'linear-gradient(145deg, #1A2340, #111827)',
-        border: '1px solid rgba(201,168,76,0.12)',
-        boxShadow: '0 4px 24px rgba(0,0,0,0.3)',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.border = '1px solid rgba(201,168,76,0.35)'
-        e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.4), 0 0 16px rgba(201,168,76,0.08)'
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.border = '1px solid rgba(201,168,76,0.12)'
-        e.currentTarget.style.boxShadow = '0 4px 24px rgba(0,0,0,0.3)'
-      }}
-      onClick={() => onSelect?.(property)}
+    <button
+      type="button"
+      onClick={() => onSelect?.()}
+      className="group w-full overflow-hidden rounded-xl border border-[rgba(201,168,76,0.12)] bg-gradient-to-br from-[#1A2340] to-[#111827] text-left shadow-[0_4px_24px_rgba(0,0,0,0.3)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[rgba(201,168,76,0.28)] hover:shadow-[0_8px_32px_rgba(0,0,0,0.45)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A84C]/50"
     >
-      {/* Screenshot / Image */}
-      <div className="relative h-40 overflow-hidden bg-[#0A0E1A]">
-        {!imgError && property.screenshot ? (
+      <div className="relative h-44 w-full overflow-hidden bg-[#1f2937]">
+        {showImage ? (
           <img
-            src={property.screenshot}
-            alt={property.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            onError={() => setImgError(true)}
+            src={imageSrc}
+            alt={title || 'Listing photo'}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            onError={() => setImgFailed(true)}
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#1A2340] to-[#0A0E1A]">
-            <div className="w-12 h-12 rounded-full bg-[#2A3452] flex items-center justify-center">
-              <svg className="w-6 h-6 text-[#4A5568]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                <polyline strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} points="9 22 9 12 15 12 15 22" />
-              </svg>
-            </div>
-            <p className="text-[10px] text-[#4A5568] font-mono">Agent screenshot pending</p>
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#374151] to-[#1f2937]">
+            <svg className="h-10 w-10 text-[#6b7280]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.25} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#9ca3af]">NO PHOTO</span>
           </div>
         )}
-
-        {/* Overlay gradient */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#111827] via-transparent to-transparent opacity-80" />
-
-        {/* Status badge */}
-        <div
-          className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium"
-          style={{ background: status.bg, color: status.color, border: `1px solid ${status.color}33` }}
-        >
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: status.color }} />
-          {status.label}
-        </div>
-
-        {/* Pet friendly */}
-        {property.petFriendly && (
-          <div className="absolute top-3 right-3 w-7 h-7 rounded-full bg-[rgba(0,0,0,0.6)] backdrop-blur-sm flex items-center justify-center text-sm border border-[rgba(201,168,76,0.2)]">
-            🐾
-          </div>
-        )}
-
-        {/* Price overlay */}
-        <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
-          <div>
-            <p className="text-[10px] text-[#9AA0B0] mb-0.5">Monthly Rent</p>
-            <p className="text-xl font-bold" style={{ fontFamily: 'Cormorant Garamond', color: '#C9A84C' }}>
-              ${property.price.toLocaleString()}
-              <span className="text-xs text-[#9AA0B0] font-normal ml-1">/mo</span>
-            </p>
-          </div>
-          <div className="text-xs px-2 py-0.5 rounded bg-[rgba(0,0,0,0.5)] text-[#9AA0B0]">
-            {sourceIcon} {property.source}
-          </div>
-        </div>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111827]/90 via-transparent to-transparent" />
       </div>
 
-      {/* Content */}
-      <div className="p-4">
-        <h3
-          className="text-base font-medium text-[#F0EDE6] leading-tight mb-1"
-          style={{ fontFamily: 'Cormorant Garamond' }}
-        >
-          {property.title}
-        </h3>
-        <p className="text-[11px] text-[#9AA0B0] flex items-center gap-1 mb-3">
-          <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-          </svg>
-          {property.address}
-        </p>
-
-        {/* Stats row */}
-        <div className="flex items-center gap-4 mb-3 pb-3 border-b border-[rgba(201,168,76,0.08)]">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#9AA0B0]">
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-            </svg>
-            <span>{property.bedrooms === 0 ? 'Studio' : `${property.bedrooms} BD`}</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#9AA0B0]">
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
-            </svg>
-            <span>{property.bathrooms} BA</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#9AA0B0]">
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <rect x="3" y="3" width="18" height="18" rx="2" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>{property.sqft.toLocaleString()} sqft</span>
-          </div>
+      <div className="space-y-3 p-4">
+        <div className="space-y-1">
+          <h3 className="font-serif text-lg font-medium leading-snug text-[#F0EDE6]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
+            {title}
+          </h3>
+          <p className="text-xs leading-relaxed text-[#9AA0B0]">{address}</p>
+          <p className="text-xl font-bold text-[#C9A84C]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
+            {priceDisplay.primary}
+            {priceDisplay.showMonthlySuffix ? (
+              <span className="ml-1 text-xs font-semibold text-[#9AA0B0]">/mo</span>
+            ) : null}
+          </p>
         </div>
 
-        {/* Amenities */}
-        <div className="flex flex-wrap gap-1.5 mb-3">
-          {property.amenities.slice(0, 3).map((a) => (
-            <AmenityBadge key={a} label={a} />
-          ))}
-          {property.amenities.length > 3 && (
-            <span className="text-[10px] px-2 py-0.5 text-[#C9A84C]">
-              +{property.amenities.length - 3} more
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-full border border-[rgba(201,168,76,0.15)] bg-[#0A0E1A] px-2.5 py-1 text-[11px] text-[#9AA0B0]">
+            {bedLabel}
+          </span>
+          <span className="inline-flex items-center rounded-full border border-[rgba(201,168,76,0.15)] bg-[#0A0E1A] px-2.5 py-1 text-[11px] text-[#9AA0B0]">
+            {bathrooms} bath
+          </span>
+          {petFriendly ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(201,168,76,0.25)] bg-[rgba(201,168,76,0.08)] px-2.5 py-1 text-[11px] font-medium text-[#C9A84C]">
+              <span aria-hidden>🐾</span>
+              Pet friendly
             </span>
-          )}
+          ) : null}
         </div>
 
-        {/* Agent notes */}
-        {property.agentNotes && (
-          <div className="mb-3 px-3 py-2 rounded-lg bg-[rgba(201,168,76,0.05)] border border-[rgba(201,168,76,0.1)]">
-            <p className="text-[10px] text-[#C9A84C] font-mono mb-0.5">AGENT NOTE</p>
-            <p className="text-[11px] text-[#9AA0B0]">{property.agentNotes}</p>
-          </div>
-        )}
-
-        {/* Folder path */}
-        <div className="flex items-center gap-1.5 text-[10px] text-[#4A5568] font-mono">
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-          </svg>
-          <span className="truncate">{property.leaseFolder}</span>
-        </div>
+        <p className="line-clamp-2 text-sm leading-relaxed text-[#9AA0B0]">{shortDescription}</p>
       </div>
-    </div>
+    </button>
   )
 }

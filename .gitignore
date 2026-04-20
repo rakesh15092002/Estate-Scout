@@ -13,9 +13,18 @@ frontend/.env
 node_modules/
 dist/
 build/
-.vite/   # 👈 ye add karo (important)
+.vite/
 
 # Logs & misc
 *.log
 .DS_Store
 Thumbs.db
+
+# Agent generated files
+backend/data/listings/
+
+# Accidentally created folders in backend root
+backend/_*/
+backend/0*/
+backend/'*/
+backend/000*/
