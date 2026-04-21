@@ -1,6 +1,8 @@
 import React from 'react'
 import { BrowserRouter, Routes, Route, Outlet, NavLink, Link } from 'react-router-dom'
+import { ChatProvider } from './context/ChatContext'
 import Home from './pages/Home'
+import AgentStatus from './pages/AgentStatus'
 import MapSimulator from './components/MapSimulator'
 
 function AppLayout() {
@@ -21,7 +23,7 @@ function AppLayout() {
       </div>
 
       <header className="relative z-20 shrink-0 border-b border-[rgba(201,168,76,0.12)] bg-[rgba(10,14,26,0.88)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex h-14 max-w-7xl items-center justify-between gap-4">
           <Link
             to="/"
             className="flex items-center gap-2.5 text-[#F0EDE6] transition-opacity hover:opacity-90"
@@ -61,6 +63,16 @@ function AppLayout() {
             >
               Map simulator
             </NavLink>
+            <NavLink
+              to="/agent-status"
+              className={({ isActive }) =>
+                `rounded-lg px-3 py-2 font-medium transition-colors ${
+                  isActive ? 'bg-[rgba(201,168,76,0.12)] text-[#C9A84C]' : 'text-[#9AA0B0] hover:bg-[rgba(255,255,255,0.04)] hover:text-[#F0EDE6]'
+                }`
+              }
+            >
+              Agent status
+            </NavLink>
           </nav>
         </div>
       </header>
@@ -75,12 +87,15 @@ function AppLayout() {
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<Home />} />
-          <Route path="/map-simulator" element={<MapSimulator standalone />} />
-        </Route>
-      </Routes>
+      <ChatProvider>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/agent-status" element={<AgentStatus />} />
+            <Route path="/map-simulator" element={<MapSimulator standalone />} />
+          </Route>
+        </Routes>
+      </ChatProvider>
     </BrowserRouter>
   )
 }
