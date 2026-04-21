@@ -1,14 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { getAgentStatus, sendMessage } from '../services/api'
-
-const SESSION_ID = 'default_user'
-
-const TERMINAL_STEP = new Set(['done', 'complete', 'skipped', 'error'])
-
-function stepsSettled(steps) {
-  if (!steps?.length) return false
-  return steps.every((s) => TERMINAL_STEP.has(s.status))
-}
+import React, { useRef, useEffect } from 'react'
+import { useChat } from '../context/ChatContext'
 
 const QUICK_PROMPTS = [
   'Find a studio in Austin under $2k',
@@ -105,123 +96,16 @@ function MessageBubble({ msg }) {
   )
 }
 
-function errorDetail(err) {
-  const d = err?.response?.data?.detail
-  if (typeof d === 'string') return d
-  if (d && typeof d === 'object' && d.message) return String(d.message)
-  if (err?.message) return err.message
-  return 'Something went wrong. Check that the API is running on port 8000.'
-}
-
-/**
- * @param {{ onAgentUpdate?: (steps: unknown[]) => void }} props
- */
-export default function ChatWindow({ onAgentUpdate }) {
-  const pollIntervalRef = useRef(null)
-
-  const stopAgentPolling = useCallback(() => {
-    if (pollIntervalRef.current != null) {
-      clearInterval(pollIntervalRef.current)
-      pollIntervalRef.current = null
-    }
-  }, [])
-
-  useEffect(() => () => stopAgentPolling(), [stopAgentPolling])
-
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        "Welcome to EstateScout. I'm your property agent — share budget, bedrooms, location, and pet needs, and I'll search listings for you.",
-      timestamp: Date.now(),
-      agent_steps: [],
-    },
-  ])
-  const [input, setInput] = useState('')
-  const [loading, setLoading] = useState(false)
+export default function ChatWindow() {
+  const { messages, input, setInput, loading, sendMessage } = useChat()
   const bottomRef = useRef(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  async function handleSend(text) {
-    const content = (text ?? input).trim()
-    if (!content || loading) return
-
-    const userMsg = {
-      id: `u_${Date.now()}`,
-      role: 'user',
-      content,
-      timestamp: Date.now(),
-    }
-    setMessages((prev) => [...prev, userMsg])
-    setInput('')
-    setLoading(true)
-
-    stopAgentPolling()
-    pollIntervalRef.current = window.setInterval(() => {
-      void (async () => {
-        try {
-          const s = await getAgentStatus(SESSION_ID)
-          if (s.error) {
-            stopAgentPolling()
-            if (s.steps?.length) onAgentUpdate?.(s.steps)
-            return
-          }
-          const failedStep = (s.steps || []).some((st) => st.status === 'error')
-          if (failedStep) {
-            stopAgentPolling()
-            onAgentUpdate?.(s.steps || [])
-            return
-          }
-          const done =
-            !s.running && s.steps?.length && stepsSettled(s.steps) && !s.error
-          if (done) {
-            stopAgentPolling()
-            onAgentUpdate?.(s.steps || [])
-          }
-        } catch {
-          /* offline — keep interval until chat returns or completed */
-        }
-      })()
-    }, 450)
-
-    try {
-      const data = await sendMessage(content)
-      stopAgentPolling()
-      if (data.agent_steps?.length) onAgentUpdate?.(data.agent_steps)
-      if (Array.isArray(data.properties) && data.properties.length > 0) {
-        window.dispatchEvent(new Event('properties-updated'))
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a_${Date.now()}`,
-          role: 'assistant',
-          content: data.reply ?? data.message ?? '',
-          timestamp: Date.now(),
-          agent_steps: data.agent_steps ?? [],
-        },
-      ])
-    } catch (err) {
-      stopAgentPolling()
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err_${Date.now()}`,
-          role: 'assistant',
-          content: `⚠️ ${errorDetail(err)}`,
-          timestamp: Date.now(),
-          agent_steps: [],
-        },
-      ])
-    } finally {
-      stopAgentPolling()
-      setLoading(false)
-    }
+  function handleSend(text) {
+    void sendMessage(text)
   }
 
   return (

@@ -26,3 +26,39 @@
     scrollbar-width: none;  /* Firefox */
   }
 }
+
+/* Listing detail modal — enter animation */
+@keyframes es-modal-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes es-modal-panel {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.es-modal-backdrop {
+  animation: es-modal-backdrop 0.22s ease-out forwards;
+}
+
+.es-modal-panel {
+  animation: es-modal-panel 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-modal-backdrop,
+  .es-modal-panel {
+    animation: none;
+  }
+}
