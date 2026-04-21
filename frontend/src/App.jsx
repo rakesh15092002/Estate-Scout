@@ -26,7 +26,7 @@ function AppLayout() {
         <div className="flex h-14 max-w-7xl items-center justify-between gap-4">
           <Link
             to="/"
-            className="flex items-center gap-2.5 text-[#F0EDE6] transition-opacity hover:opacity-90"
+            className="ml-2 flex items-center gap-2.5 text-[#F0EDE6] transition-opacity hover:opacity-90 sm:ml-3"
           >
             <span
               className="flex h-8 w-8 items-center justify-center rounded-lg text-[#0A0E1A]"

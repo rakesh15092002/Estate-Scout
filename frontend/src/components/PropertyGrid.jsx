@@ -114,19 +114,19 @@ function PropertyModal({ property, onClose }) {
 
   return (
     <div
-      className="es-modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-[rgba(6,8,14,0.88)] p-0 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-md sm:items-center sm:p-4 sm:pb-4"
+      className="es-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[rgba(6,8,14,0.88)] p-3 backdrop-blur-md sm:p-4"
       onClick={onClose}
       role="presentation"
     >
       <div
-        className="es-modal-panel flex max-h-[min(92dvh,820px)] w-full max-w-lg flex-col overflow-hidden rounded-t-[1.35rem] border border-[rgba(201,168,76,0.28)] bg-[#0f141f] shadow-[0_-8px_48px_rgba(0,0,0,0.45),0_24px_80px_rgba(0,0,0,0.55)] sm:max-h-[min(88dvh,760px)] sm:rounded-2xl sm:border-[rgba(201,168,76,0.22)]"
+        className="es-modal-panel mt-10 flex max-h-[min(82dvh,680px)] w-full max-w-[min(92vw,560px)] flex-col overflow-hidden rounded-2xl border border-[rgba(201,168,76,0.22)] bg-[#0f141f] shadow-[0_20px_70px_rgba(0,0,0,0.55)] sm:mt-14"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="property-modal-title"
         aria-describedby="property-modal-desc"
       >
-        <div className="relative h-[min(42vw,220px)] max-h-60 min-h-[180px] shrink-0 bg-[#0A0E1A] sm:h-56 sm:max-h-none">
+        <div className="relative h-[min(30vw,180px)] max-h-44 min-h-[150px] shrink-0 bg-[#0A0E1A] sm:h-48 sm:max-h-none">
           {!heroFailed ? (
             <img
               src={heroSrc}
@@ -181,7 +181,7 @@ function PropertyModal({ property, onClose }) {
           </div>
         </div>
 
-        <div className="no-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pb-6">
+        <div className="no-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-5 pt-5 sm:px-6 sm:pb-6">
           <div className="space-y-2 border-b border-[rgba(201,168,76,0.1)] pb-5">
             <h2 id="property-modal-title" className="pr-10 text-2xl leading-snug text-[#F0EDE6] sm:pr-0 sm:text-[1.65rem]" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
               {property.title}
@@ -266,27 +266,28 @@ function PropertyModal({ property, onClose }) {
             </div>
           )}
 
-          <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-[rgba(201,168,76,0.12)] bg-[#0f141f]/95 px-4 py-4 backdrop-blur-md sm:-mx-6 sm:px-6">
-            <button
-              type="button"
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[#0A0E1A] shadow-[0_4px_20px_rgba(201,168,76,0.25)] transition-transform active:scale-[0.98]"
-              style={{ background: 'linear-gradient(135deg, #D4B76A, #C9A84C 40%, #8A6E2F)' }}
-            >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              Schedule tour
-            </button>
-            <button
-              type="button"
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[rgba(201,168,76,0.35)] bg-[rgba(201,168,76,0.06)] py-3 text-sm font-medium text-[#E8DCC8] transition-colors hover:bg-[rgba(201,168,76,0.12)] active:scale-[0.98]"
-            >
-              <svg className="h-4 w-4 text-[#C9A84C]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              Lease draft
-            </button>
-          </div>
+        </div>
+
+        <div className="shrink-0 flex gap-2 border-t border-[rgba(201,168,76,0.12)] bg-[#0f141f] px-4 py-4 sm:px-6 sm:py-5">
+          <button
+            type="button"
+            className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[#0A0E1A] shadow-[0_4px_20px_rgba(201,168,76,0.25)] transition-transform active:scale-[0.98]"
+            style={{ background: 'linear-gradient(135deg, #D4B76A, #C9A84C 40%, #8A6E2F)' }}
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Schedule tour
+          </button>
+          <button
+            type="button"
+            className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[rgba(201,168,76,0.35)] bg-[rgba(201,168,76,0.06)] py-3 text-sm font-medium text-[#E8DCC8] transition-colors hover:bg-[rgba(201,168,76,0.12)] active:scale-[0.98]"
+          >
+            <svg className="h-4 w-4 text-[#C9A84C]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Lease draft
+          </button>
         </div>
       </div>
     </div>
