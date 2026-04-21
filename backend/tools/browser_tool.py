@@ -1,12 +1,15 @@
-"""Headless browser automation for EstateScout (map simulator screenshots)."""
+"""Listing image helper that writes a local dummy screenshot."""
 
 from __future__ import annotations
 
-import asyncio
+import base64
 import re
 from pathlib import Path
 
-# Imported inside inspect_property so the API can start without Playwright installed.
+_DUMMY_PNG_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5X"
+    "2V8AAAAASUVORK5CYII="
+)
 
 
 def _sanitize_address_for_path(address: str) -> str:
@@ -29,37 +32,18 @@ async def inspect_property(
     map_url: str = "http://localhost:3000/map-simulator",
 ) -> str:
     """
-    Open the map simulator, search an address, open street view, and save a screenshot.
+    Create a dummy screenshot file for a listing address.
 
     Saves to ``data/listings/{sanitized_address}/screenshot.png`` under the backend package.
     Returns the absolute path to the PNG file.
     """
+    _ = map_url  # Kept for backwards compatibility with existing callers.
     stripped = address.strip()
     if not stripped:
         raise ValueError("address must be non-empty")
 
-    try:
-        from playwright.async_api import async_playwright
-    except ModuleNotFoundError as e:
-        raise RuntimeError(
-            "Playwright is not installed. Run: pip install playwright && playwright install chromium"
-        ) from e
-
     out_path = _screenshot_path(stripped)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
-        try:
-            page = await browser.new_page()
-            await page.goto(map_url, wait_until="domcontentloaded", timeout=60_000)
-            await page.wait_for_selector("#address-input", state="visible", timeout=30_000)
-
-            await page.fill("#address-input", stripped)
-            await page.get_by_test_id("view-street-view").click()
-            await asyncio.sleep(2)
-            await page.screenshot(path=str(out_path))
-        finally:
-            await browser.close()
+    out_path.write_bytes(base64.b64decode(_DUMMY_PNG_BASE64))
 
     return str(out_path.resolve())

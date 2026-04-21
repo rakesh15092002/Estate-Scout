@@ -1,50 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react'
 
-const FILES_BASE = 'http://localhost:8000/files/listings'
+const PROPERTY_IMAGES = [
+  'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&h=220&fit=crop',
+  'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=400&h=220&fit=crop',
+  'https://images.unsplash.com/photo-1494526585095-c41746248156?w=400&h=220&fit=crop',
+  'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=400&h=220&fit=crop',
+  'https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=400&h=220&fit=crop',
+  'https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=400&h=220&fit=crop',
+]
 
-/**
- * From ``folder_path``: split on `/` and `\`, find `listings`, use the folder name
- * immediately after it (no encoding). `{FILES_BASE}/{folder_name}/screenshot.png`.
- * @param {string} folderPathAbsolute
- */
-function screenshotUrlFromFolderPath(folderPathAbsolute) {
-  if (!folderPathAbsolute || typeof folderPathAbsolute !== 'string') return ''
-  const parts = folderPathAbsolute.trim().split(/[/\\]+/).filter(Boolean)
-  const listingsIdx = parts.findIndex((p) => p.toLowerCase() === 'listings')
-  if (listingsIdx === -1 || listingsIdx >= parts.length - 1) return ''
-  const folderName = parts[listingsIdx + 1]
-  if (!folderName || /\.png$/i.test(folderName)) return ''
-  return `${FILES_BASE}/${folderName}/screenshot.png`
-}
-
-/**
- * From ``screenshot_path``: same split/listings logic; folder name is first segment
- * after `listings`, skipping a trailing ``screenshot.png`` segment if present.
- * @param {string} screenshotPathAbsolute
- */
-function screenshotUrlFromScreenshotPath(screenshotPathAbsolute) {
-  if (!screenshotPathAbsolute || typeof screenshotPathAbsolute !== 'string') return ''
-  const parts = screenshotPathAbsolute.trim().split(/[/\\]+/).filter(Boolean)
-  const listingsIdx = parts.findIndex((p) => p.toLowerCase() === 'listings')
-  if (listingsIdx === -1 || listingsIdx >= parts.length - 1) return ''
-  let after = parts.slice(listingsIdx + 1)
-  if (after.length >= 2 && /\.png$/i.test(after[after.length - 1])) {
-    after = after.slice(0, -1)
+/** @param {string} seed */
+function titleHash(seed) {
+  const s = String(seed || '')
+  let h = 0
+  for (let i = 0; i < s.length; i += 1) {
+    h = (h << 5) - h + s.charCodeAt(i)
+    h |= 0
   }
-  const folderName = after[0]
-  if (!folderName || /\.png$/i.test(folderName)) return ''
-  return `${FILES_BASE}/${folderName}/screenshot.png`
-}
-
-/**
- * Last path segment for legacy `screenshot` / lease folder slug fields.
- * @param {string} [raw]
- */
-function folderSlug(raw) {
-  if (!raw || typeof raw !== 'string') return ''
-  const s = raw.replace(/\\/g, '/').replace(/^\.\/+/, '')
-  const parts = s.split('/').filter(Boolean)
-  return parts[parts.length - 1] || ''
+  return Math.abs(h)
 }
 
 /** @param {unknown} price */
@@ -84,6 +57,16 @@ function truncateText(value, maxLen) {
   return `${clean.slice(0, maxLen)}...`
 }
 
+/** @param {unknown} value */
+function normalizeRoomCount(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const n = Number(value.trim())
+    if (Number.isFinite(n)) return n
+  }
+  return null
+}
+
 /**
  * @param {object} props
  * @param {string} props.title
@@ -103,42 +86,36 @@ export default function PropertyCard({
   address,
   price,
   description,
-  folderPath,
-  screenshotPath,
-  screenshot,
+  folderPath: _folderPath,
+  screenshotPath: _screenshotPath,
+  screenshot: _screenshot,
   petFriendly,
   bedrooms,
   bathrooms,
   onSelect,
 }) {
   const [imgFailed, setImgFailed] = useState(false)
+  const [resolvedImageSrc, setResolvedImageSrc] = useState(PROPERTY_IMAGES[0])
 
   const imageSrc = useMemo(() => {
-    const fromFolder = screenshotUrlFromFolderPath(folderPath || '')
-    if (fromFolder) return fromFolder
-    const fromScreenshotFile = screenshotUrlFromScreenshotPath(screenshotPath || '')
-    if (fromScreenshotFile) return fromScreenshotFile
-    const s = screenshot
-    if (!s || typeof s !== 'string') return ''
-    const t = s.trim()
-    if (!t) return ''
-    if (t.startsWith('http://') || t.startsWith('https://')) return t
-    if (t.startsWith('/')) return t
-    const slug = folderSlug(t)
-    if (!slug) return ''
-    return `${FILES_BASE}/${slug}/screenshot.png`
-  }, [folderPath, screenshotPath, screenshot])
+    const index = titleHash(title || address || 'listing') % PROPERTY_IMAGES.length
+    return PROPERTY_IMAGES[index]
+  }, [title, address])
 
   useEffect(() => {
     setImgFailed(false)
+    setResolvedImageSrc(imageSrc || PROPERTY_IMAGES[0])
   }, [imageSrc])
 
-  const showImage = Boolean(imageSrc) && !imgFailed
+  const showImage = Boolean(resolvedImageSrc) && !imgFailed
 
   const priceDisplay = useMemo(() => formatListingPrice(price), [price])
   const shortDescription = useMemo(() => truncateText(description, 150), [description])
 
-  const bedLabel = bedrooms === 0 ? 'Studio' : `${bedrooms} bed`
+  const bedroomsValue = useMemo(() => normalizeRoomCount(bedrooms), [bedrooms])
+  const bathroomsValue = useMemo(() => normalizeRoomCount(bathrooms), [bathrooms])
+  const bedLabel = bedroomsValue === 0 ? 'Studio' : bedroomsValue === null ? '— bed' : `${bedroomsValue} bed`
+  const bathLabel = bathroomsValue === null ? '— bath' : `${bathroomsValue} bath`
 
   return (
     <button
@@ -146,23 +123,39 @@ export default function PropertyCard({
       onClick={() => onSelect?.()}
       className="group w-full overflow-hidden rounded-xl border border-[rgba(201,168,76,0.12)] bg-gradient-to-br from-[#1A2340] to-[#111827] text-left shadow-[0_4px_24px_rgba(0,0,0,0.3)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[rgba(201,168,76,0.28)] hover:shadow-[0_8px_32px_rgba(0,0,0,0.45)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A84C]/50"
     >
-      <div className="relative h-44 w-full overflow-hidden bg-[#1f2937]">
+      <div className="relative w-full overflow-hidden bg-[#1f2937] p-0 m-0">
         {showImage ? (
           <img
-            src={imageSrc}
+            src={resolvedImageSrc}
             alt={title || 'Listing photo'}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-            onError={() => setImgFailed(true)}
+            className="block w-full h-[220px] object-cover object-center rounded-t-xl p-0 m-0 transition-transform duration-500 group-hover:scale-[1.03]"
+            onLoad={(e) => {
+              const img = e.currentTarget
+              // Some generated placeholder screenshots are 1x1 and appear as blank blocks.
+              if (
+                resolvedImageSrc !== PROPERTY_IMAGES[0] &&
+                (img.naturalWidth <= 2 || img.naturalHeight <= 2)
+              ) {
+                setResolvedImageSrc(PROPERTY_IMAGES[0])
+              }
+            }}
+            onError={() => {
+              if (resolvedImageSrc !== PROPERTY_IMAGES[0]) {
+                setResolvedImageSrc(PROPERTY_IMAGES[0])
+                return
+              }
+              setImgFailed(true)
+            }}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#374151] to-[#1f2937]">
+          <div className="flex h-[220px] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#374151] to-[#1f2937] p-0 m-0">
             <svg className="h-10 w-10 text-[#6b7280]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.25} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
             <span className="text-[10px] font-semibold uppercase tracking-wide text-[#9ca3af]">NO PHOTO</span>
           </div>
         )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111827]/90 via-transparent to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111827]/65 via-transparent to-transparent" />
       </div>
 
       <div className="space-y-3 p-4">
@@ -184,7 +177,7 @@ export default function PropertyCard({
             {bedLabel}
           </span>
           <span className="inline-flex items-center rounded-full border border-[rgba(201,168,76,0.15)] bg-[#0A0E1A] px-2.5 py-1 text-[11px] text-[#9AA0B0]">
-            {bathrooms} bath
+            {bathLabel}
           </span>
           {petFriendly ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(201,168,76,0.25)] bg-[rgba(201,168,76,0.08)] px-2.5 py-1 text-[11px] font-medium text-[#C9A84C]">
